@@ -1145,8 +1145,8 @@
                 <div style="font-size:1.1rem;font-weight:700;color:#1F2937;margin-bottom:1.25rem;text-align:center">Sign
                     In
                 </div>
-                <div class="form-group"><label style="color:#6B7280">Email</label>
-                    <input id="login-email" type="email" placeholder="you@example.com"
+                <div class="form-group"><label style="color:#6B7280">Email or Phone</label>
+                    <input id="login-identifier" type="text" placeholder="you@example.com or 9876543210"
                         style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
                 </div>
                 <div class="form-group"><label style="color:#6B7280">Password</label>
@@ -1157,6 +1157,8 @@
                 <button class="btn btn-primary" style="width:100%;justify-content:center;padding:.7rem"
                     onclick="doLogin()">Sign
                     In</button>
+                <p style="text-align:right;margin-top:.75rem"><a href="#" onclick="showResetPassword()"
+                        style="color:#A9763E;text-decoration:none;font-size:.85rem">Forgot password?</a></p>
 
                 <!-- Google Login Button -->
                 <div style="display:flex;align-items:center;gap:.75rem;margin:.9rem 0">
@@ -1181,6 +1183,32 @@
                 </p>
             </div>
 
+            <!-- RESET PASSWORD FORM -->
+            <div id="reset-form" style="display:none">
+                <div style="font-size:1.1rem;font-weight:700;color:#1F2937;margin-bottom:1.25rem;text-align:center">
+                    Reset Password</div>
+                <div class="form-group"><label style="color:#6B7280">Email or Phone</label>
+                    <input id="reset-identifier" type="text" placeholder="you@example.com or 9876543210"
+                        style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
+                </div>
+                <div class="form-group"><label style="color:#6B7280">New Password</label>
+                    <input id="reset-password" type="password" placeholder="New password"
+                        style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
+                </div>
+                <div class="form-group"><label style="color:#6B7280">Confirm Password</label>
+                    <input id="reset-password-confirm" type="password" placeholder="Confirm password"
+                        style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
+                </div>
+                <div id="reset-error" style="color:#EF4444;font-size:.8rem;margin-bottom:.75rem;display:none"></div>
+                <div id="reset-success" style="color:#16A34A;font-size:.8rem;margin-bottom:.75rem;display:none"></div>
+                <button class="btn btn-primary" style="width:100%;justify-content:center;padding:.7rem"
+                    onclick="doResetPassword()">Reset Password</button>
+                <p style="text-align:center;margin-top:1rem;font-size:.85rem;color:#64748B">
+                    Remembered it? <a href="#" onclick="showLogin()" style="color:#A9763E;text-decoration:none">Sign
+                        In</a>
+                </p>
+            </div>
+
             <!-- SIGNUP FORM -->
             <div id="signup-form" style="display:none">
                 <div style="font-size:1.1rem;font-weight:700;color:#1F2937;margin-bottom:1.25rem;text-align:center">
@@ -1192,6 +1220,10 @@
                 </div>
                 <div class="form-group"><label style="color:#6B7280">Email</label>
                     <input id="signup-email" type="email" placeholder="you@example.com"
+                        style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
+                </div>
+                <div class="form-group"><label style="color:#6B7280">Phone</label>
+                    <input id="signup-phone" type="tel" placeholder="9876543210"
                         style="background:#F9F4EB;border-color:#D9C9B4;color:#1F2937" />
                 </div>
                 <div class="form-group"><label style="color:#6B7280">Password</label>
@@ -6989,12 +7021,24 @@
             function showLogin() {
                 document.getElementById('login-form').style.display = 'block';
                 document.getElementById('signup-form').style.display = 'none';
+                document.getElementById('reset-form').style.display = 'none';
                 document.getElementById('login-error').style.display = 'none';
             }
             function showSignup() {
                 document.getElementById('login-form').style.display = 'none';
                 document.getElementById('signup-form').style.display = 'block';
+                document.getElementById('reset-form').style.display = 'none';
                 document.getElementById('signup-error').style.display = 'none';
+            }
+            function showResetPassword() {
+                document.getElementById('login-form').style.display = 'none';
+                document.getElementById('signup-form').style.display = 'none';
+                document.getElementById('reset-form').style.display = 'block';
+                document.getElementById('reset-error').style.display = 'none';
+                document.getElementById('reset-success').style.display = 'none';
+                document.getElementById('reset-identifier').value = '';
+                document.getElementById('reset-password').value = '';
+                document.getElementById('reset-password-confirm').value = '';
             }
 
             // ── LOCAL AUTH HELPERS (fallback) ──────────────────────────────────────
@@ -7004,18 +7048,44 @@
             function _setLocalSession(u) { localStorage.setItem('eb_session', JSON.stringify(u)); }
             function _clearLocalSession() { localStorage.removeItem('eb_session'); }
 
-            function _localLogin(email, password) {
+            function _normalizePhone(value) { return (value || '').toString().replace(/\D/g, ''); }
+            function _normalizeEmail(value) { return (value || '').trim().toLowerCase(); }
+
+            function _localLogin(identifier, password) {
                 const users = _getLocalUsers();
-                return users.find(u => u.email === email && u.password === password) || null;
+                const normalizedId = identifier.trim().toLowerCase();
+                const normalizedPhone = _normalizePhone(identifier);
+                return users.find(u => {
+                    const matchesEmail = u.email === normalizedId;
+                    const matchesPhone = u.phone && _normalizePhone(u.phone) === normalizedPhone;
+                    return (matchesEmail || matchesPhone) && u.password === password;
+                }) || null;
             }
 
-            function _localSignup(name, email, password, role) {
+            function _localSignup(name, email, password, role, phone) {
                 const users = _getLocalUsers();
-                if (users.find(u => u.email === email)) return null; // already exists
-                const user = { id: uid(), name, email, password, role };
+                const normalizedEmail = _normalizeEmail(email);
+                const normalizedPhone = _normalizePhone(phone);
+                if (users.find(u => u.email === normalizedEmail || (normalizedPhone && _normalizePhone(u.phone) === normalizedPhone))) return null;
+                const user = { id: uid(), name, email: normalizedEmail, password, role, phone: normalizedPhone };
                 users.push(user);
                 _setLocalUsers(users);
                 return user;
+            }
+
+            function _localResetPassword(identifier, newPassword) {
+                const users = _getLocalUsers();
+                const normalizedId = identifier.trim().toLowerCase();
+                const normalizedPhone = _normalizePhone(identifier);
+                const user = users.find(u => {
+                    const matchesEmail = u.email === normalizedId;
+                    const matchesPhone = u.phone && _normalizePhone(u.phone) === normalizedPhone;
+                    return matchesEmail || matchesPhone;
+                });
+                if (!user) return false;
+                user.password = newPassword;
+                _setLocalUsers(users);
+                return true;
             }
 
             // ── OLD DATA MIGRATION ───────────────────────────────────────────────────
@@ -7056,26 +7126,61 @@
                 }
             }
             function doLogin() {
-                const email = document.getElementById('login-email').value.trim().toLowerCase();
+                const identifier = document.getElementById('login-identifier').value.trim();
                 const password = document.getElementById('login-password').value;
                 const err = document.getElementById('login-error');
-                if (!email || !password) { err.textContent = 'Email and password required.'; err.style.display = 'block'; return; }
-                const user = _localLogin(email, password);
+                if (!identifier || !password) { err.textContent = 'Email/phone and password required.'; err.style.display = 'block'; return; }
+                const user = _localLogin(identifier, password);
                 if (user) { _setLocalSession(user); startApp(user); }
-                else { err.textContent = 'Invalid email or password.'; err.style.display = 'block'; }
+                else { err.textContent = 'Invalid email/phone or password.'; err.style.display = 'block'; }
             }
 
             function doSignup() {
                 const name = document.getElementById('signup-name').value.trim();
                 const email = document.getElementById('signup-email').value.trim().toLowerCase();
+                const phone = document.getElementById('signup-phone').value.trim();
                 const password = document.getElementById('signup-password').value;
                 const role = document.getElementById('signup-role').value;
                 const err = document.getElementById('signup-error');
                 if (!name || !email || !password) { err.textContent = 'All fields required.'; err.style.display = 'block'; return; }
                 if (password.length < 6) { err.textContent = 'Password min 6 characters.'; err.style.display = 'block'; return; }
-                const user = _localSignup(name, email, password, role);
+                const user = _localSignup(name, email, password, role, phone);
                 if (user) { _setLocalSession(user); startApp(user); }
-                else { err.textContent = 'Email already registered.'; err.style.display = 'block'; }
+                else { err.textContent = 'Email or phone already registered.'; err.style.display = 'block'; }
+            }
+
+            function doResetPassword() {
+                const identifier = document.getElementById('reset-identifier').value.trim();
+                const password = document.getElementById('reset-password').value;
+                const confirmPassword = document.getElementById('reset-password-confirm').value;
+                const err = document.getElementById('reset-error');
+                const success = document.getElementById('reset-success');
+                err.style.display = 'none';
+                success.style.display = 'none';
+                if (!identifier || !password || !confirmPassword) {
+                    err.textContent = 'All fields are required.';
+                    err.style.display = 'block';
+                    return;
+                }
+                if (password.length < 6) {
+                    err.textContent = 'Password must be at least 6 characters.';
+                    err.style.display = 'block';
+                    return;
+                }
+                if (password !== confirmPassword) {
+                    err.textContent = 'Passwords do not match.';
+                    err.style.display = 'block';
+                    return;
+                }
+                const ok = _localResetPassword(identifier, password);
+                if (!ok) {
+                    err.textContent = 'No account found for that email or phone.';
+                    err.style.display = 'block';
+                    return;
+                }
+                success.textContent = 'Password updated successfully. Please sign in.';
+                success.style.display = 'block';
+                setTimeout(() => showLogin(), 1500);
             }
 
             function doLogout() {
